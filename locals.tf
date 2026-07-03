@@ -27,6 +27,9 @@ locals {
   # ECS Service
   ecs_cluster_arn = "arn:aws:ecs:${data.aws_region.this.name}:${data.aws_caller_identity.this.account_id}:cluster/${var.ecs_cluster_name}"
 
+  # Externally-managed secrets (values live only in Secrets Manager, never in Terraform)
+  external_secret_arns = distinct(flatten([for _, external_secrets in var.external_secrets : [for external_secret in external_secrets : external_secret.secret_arn]]))
+
   container_attahced_to_alb_keys = [for key, container in var.container : key if try(container.is_attach_to_lb, false) == true]
   is_create_target_group         = length(local.container_attahced_to_alb_keys) == 1
   container_target_group_object  = try(var.container[local.container_attahced_to_alb_keys[0]], {})
@@ -116,12 +119,20 @@ locals {
           value = value
         }
       ]
-      secrets = [for secret_name, secret_value in try(var.secret_variables[key], {}) :
-        {
-          name      = secret_name
-          valueFrom = format("%s:%s::", aws_secretsmanager_secret_version.this[key].arn, secret_name)
-        }
-      ]
+      secrets = concat(
+        [for secret_name, secret_value in try(var.secret_variables[key], {}) :
+          {
+            name      = secret_name
+            valueFrom = format("%s:%s::", aws_secretsmanager_secret_version.this[key].arn, secret_name)
+          }
+        ],
+        [for external_secret in try(var.external_secrets[key], []) :
+          {
+            name      = external_secret.name
+            valueFrom = external_secret.json_key == null ? external_secret.secret_arn : format("%s:%s::", external_secret.secret_arn, external_secret.json_key)
+          }
+        ]
+      )
       entryPoint   = lookup(configuration, "entry_point", [])
       command      = lookup(configuration, "command", [])
       mount_points = concat(local.mount_points_application_scratch, lookup(configuration, "mount_points", []))

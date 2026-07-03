@@ -351,6 +351,35 @@ resource "aws_iam_role_policy" "task_execution_role_access_secret" {
 EOF
 }
 
+# Grant the ECS Task Execution role access to externally-managed secrets referenced
+# via var.external_secrets, so ECS can resolve their valueFrom ARNs at task start
+resource "aws_iam_role_policy" "task_execution_role_access_external_secret" {
+  count = length(local.external_secret_arns) > 0 ? 1 : 0
+
+  name = "${local.name}-ecs-task-execution-external-secrets"
+  role = local.task_execution_role_id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [
+        {
+          Effect   = "Allow"
+          Action   = ["secretsmanager:GetSecretValue"]
+          Resource = local.external_secret_arns
+        }
+      ],
+      length(var.external_secret_kms_key_arns) > 0 ? [
+        {
+          Effect   = "Allow"
+          Action   = ["kms:Decrypt"]
+          Resource = var.external_secret_kms_key_arns
+        }
+      ] : []
+    )
+  })
+}
+
 /* -------------------------------------------------------------------------- */
 /*                             ECS Task Definition                            */
 /* -------------------------------------------------------------------------- */

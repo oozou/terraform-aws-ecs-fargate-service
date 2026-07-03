@@ -262,6 +262,31 @@
   }
 ```
 
+## Externally-managed secrets
+
+Use `external_secrets` when secret values are managed directly in AWS Secrets Manager (console, CLI, or rotation) and must never pass through Terraform variables or state. Each entry renders a `secrets` block in the container definition using `valueFrom`, and the module grants the task execution role `secretsmanager:GetSecretValue` on the referenced ARNs (plus `kms:Decrypt` via `external_secret_kms_key_arns` when the secrets use a customer-managed key).
+
+```hcl
+module "api_service" {
+  source  = "oozou/ecs-fargate-service/aws"
+  version = "1.5.0"
+
+  # ...
+
+  external_secrets = {
+    main_container = [
+      {
+        name       = "DB_PASSWORD"
+        secret_arn = "arn:aws:secretsmanager:ap-southeast-1:111111111111:secret:myapp-dev/api-service/app-secrets-AbCdEf"
+        json_key   = "DB_PASSWORD" # key inside the JSON secret; omit to inject the raw secret value
+      },
+    ]
+  }
+}
+```
+
+`external_secrets` composes with `secret_variables`; both are merged into the container's `secrets` block.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
