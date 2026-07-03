@@ -171,6 +171,22 @@ variable "environment_variables" {
   default     = {}
 }
 
+variable "external_secrets" {
+  description = "Map of container key (matching var.container) to a list of externally-managed Secrets Manager references rendered into the container's `secrets` block. Set `json_key` to inject a single key of a JSON secret; omit it to inject the raw secret value. Secret values never pass through Terraform."
+  type = map(list(object({
+    name       = string
+    secret_arn = string
+    json_key   = optional(string)
+  })))
+  default = {}
+}
+
+variable "external_secret_kms_key_arns" {
+  description = "KMS key ARNs used to encrypt the externally-managed secrets referenced in var.external_secrets; required for kms:Decrypt when those secrets use a customer-managed key."
+  type        = list(string)
+  default     = []
+}
+
 /* -------------------------------------------------------------------------- */
 /*                               Task Definition                              */
 /* -------------------------------------------------------------------------- */
