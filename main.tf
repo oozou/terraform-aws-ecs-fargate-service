@@ -188,6 +188,7 @@ resource "aws_lb_listener_rule" "this" {
 /*                                   Secret                                   */
 /* -------------------------------------------------------------------------- */
 module "secret_kms_key" {
+  count   = length(local.containers_with_secret_variables) > 0 ? 1 : 0
   source  = "oozou/kms-key/aws"
   version = "1.0.0"
 
@@ -207,7 +208,7 @@ module "secret_kms_key" {
 }
 
 resource "random_string" "service_secret_random_suffix" {
-  for_each = var.container
+  for_each = local.containers_with_secret_variables
 
   length  = 5
   special = false
@@ -217,17 +218,17 @@ resource "random_string" "service_secret_random_suffix" {
 /*                                   Secret                                   */
 /* -------------------------------------------------------------------------- */
 resource "aws_secretsmanager_secret" "this" {
-  for_each = var.container
+  for_each = local.containers_with_secret_variables
 
   name        = "${each.value.name}/${random_string.service_secret_random_suffix[each.key].result}"
   description = "Secret for service ${local.name}"
-  kms_key_id  = module.secret_kms_key.key_arn
+  kms_key_id  = module.secret_kms_key[0].key_arn
 
   tags = merge({ Name = "${each.value.name}/${random_string.service_secret_random_suffix[each.key].result}" }, local.tags)
 }
 
 resource "aws_secretsmanager_secret_version" "this" {
-  for_each = var.container
+  for_each = local.containers_with_secret_variables
 
   secret_id     = aws_secretsmanager_secret.this[each.key].id
   secret_string = jsonencode(try(var.secret_variables[each.key], {}))
@@ -237,7 +238,7 @@ resource "aws_secretsmanager_secret_version" "this" {
 # inject them as environment variables in the service
 resource "aws_iam_role_policy" "task_execution_role_access_secret" {
   # count    = var.is_create_iam_role && length(var.secret_variables) > 0 ? 1 : 0
-  for_each = var.container
+  for_each = local.containers_with_secret_variables
 
   name = "${each.value.name}-ecs-task-execution-secrets"
   role = local.task_execution_role_id

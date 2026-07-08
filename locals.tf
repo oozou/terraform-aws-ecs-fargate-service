@@ -27,6 +27,11 @@ locals {
   # ECS Service
   ecs_cluster_arn = "arn:aws:ecs:${data.aws_region.this.name}:${data.aws_caller_identity.this.account_id}:cluster/${var.ecs_cluster_name}"
 
+  # Containers whose secrets are supplied as values via var.secret_variables; the
+  # module-created Secrets Manager secret (and its KMS key, random suffix, and
+  # execution-role policy) exist only for these containers.
+  containers_with_secret_variables = { for key, container in var.container : key => container if length(try(var.secret_variables[key], {})) > 0 }
+
   # Externally-managed secrets (values live only in Secrets Manager, never in Terraform)
   external_secret_arns = distinct(flatten([for _, external_secrets in var.external_secrets : [for external_secret in external_secrets : external_secret.secret_arn]]))
 
